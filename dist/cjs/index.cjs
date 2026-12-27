@@ -207,6 +207,18 @@ function matchPattern(pattern, input) {
   return regexp.test(input);
 }
 __name(matchPattern, "matchPattern");
+function getLocalStorage() {
+  const isNode = typeof process !== "undefined" && Boolean(process.versions && process.versions.node);
+  if (isNode && typeof window === "undefined") {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    if (desc && desc.value && typeof desc.value === "object" && typeof desc.value.getItem === "function") {
+      return desc.value;
+    }
+    return void 0;
+  }
+  return typeof localStorage !== "undefined" ? localStorage : void 0;
+}
+__name(getLocalStorage, "getLocalStorage");
 function createDebugger(namespaceOrOptions = void 0, ...namespaceSegments) {
   if (namespaceOrOptions && typeof namespaceOrOptions !== "string" && !isNonArrayObject(namespaceOrOptions)) {
     throw new import_js_format.Errorf(
@@ -214,6 +226,7 @@ function createDebugger(namespaceOrOptions = void 0, ...namespaceSegments) {
       namespaceOrOptions
     );
   }
+  const lStorage = getLocalStorage();
   const withCustomState = isNonArrayObject(namespaceOrOptions);
   const state = withCustomState ? namespaceOrOptions : {};
   state.globalNsSegments = Array.isArray(state.globalNsSegments) ? state.globalNsSegments : [];
@@ -227,8 +240,9 @@ function createDebugger(namespaceOrOptions = void 0, ...namespaceSegments) {
     if (typeof process !== "undefined" && process.env && process.env["DEBUGGER_NAMESPACE"]) {
       state.globalNsSegments.push(process.env.DEBUGGER_NAMESPACE);
     }
-    if (typeof localStorage !== "undefined" && localStorage.getItem("debuggerNamespace")) {
-      state.globalNsSegments.push(localStorage.getItem("debuggerNamespace"));
+    const lsNamespace = lStorage && lStorage.getItem("debuggerNamespace");
+    if (lsNamespace) {
+      state.globalNsSegments.push(lsNamespace);
     }
     if (typeof namespaceOrOptions === "string") {
       state.nsSegments.push(namespaceOrOptions);
@@ -245,8 +259,11 @@ function createDebugger(namespaceOrOptions = void 0, ...namespaceSegments) {
   });
   if (typeof process !== "undefined" && process.env && process.env["DEBUG"]) {
     state.pattern = process.env["DEBUG"];
-  } else if (typeof localStorage !== "undefined" && typeof localStorage.getItem("debug") === "string") {
-    state.pattern = localStorage.getItem("debug");
+  } else if (lStorage) {
+    const debugPattern = lStorage.getItem("debug");
+    if (typeof debugPattern === "string") {
+      state.pattern = debugPattern;
+    }
   }
   const isDebuggerEnabled = /* @__PURE__ */ __name(() => {
     const nsStr = [...state.globalNsSegments, ...state.nsSegments].join(

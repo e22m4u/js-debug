@@ -7,7 +7,7 @@ describe('createDebugger', function () {
   let consoleLogSpy;
   let originalDebugEnv;
   let originalDebuggerNamespaceEnv;
-  let originalLocalStorage;
+  let originalLocalStorageDescriptor;
 
   beforeEach(function () {
     // шпионим за console.log перед каждым тестом
@@ -16,28 +16,35 @@ describe('createDebugger', function () {
     originalDebugEnv = process.env.DEBUG;
     originalDebuggerNamespaceEnv = process.env.DEBUGGER_NAMESPACE;
     // базовая симуляция localStorage для тестов
-    originalLocalStorage = global.localStorage;
-    global.localStorage = {
-      _store: {},
-      get length() {
-        return Object.keys(this._store).length;
+    originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'localStorage',
+    );
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        _store: {},
+        get length() {
+          return Object.keys(this._store).length;
+        },
+        key(num) {
+          return Object.keys(this._store)[num] || null;
+        },
+        getItem(key) {
+          return this._store[key] || null;
+        },
+        setItem(key, value) {
+          this._store[key] = String(value);
+        },
+        removeItem(key) {
+          delete this._store[key];
+        },
+        clear() {
+          this._store = {};
+        },
       },
-      key(num) {
-        return Object.keys(this._store)[num] || null;
-      },
-      getItem(key) {
-        return this._store[key] || null;
-      },
-      setItem(key, value) {
-        this._store[key] = String(value);
-      },
-      removeItem(key) {
-        delete this._store[key];
-      },
-      clear() {
-        this._store = {};
-      },
-    };
+      writable: true,
+      configurable: true,
+    });
     // сбрасываем переменные перед тестом
     delete process.env.DEBUG;
     delete process.env.DEBUGGER_NAMESPACE;
@@ -59,7 +66,15 @@ describe('createDebugger', function () {
       process.env.DEBUGGER_NAMESPACE = originalDebuggerNamespaceEnv;
     }
     // восстанавливаем localStorage
-    global.localStorage = originalLocalStorage;
+    if (originalLocalStorageDescriptor) {
+      Object.defineProperty(
+        globalThis,
+        'localStorage',
+        originalLocalStorageDescriptor,
+      );
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
   });
 
   describe('general', function () {

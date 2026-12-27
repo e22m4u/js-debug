@@ -108,6 +108,30 @@ function matchPattern(pattern, input) {
 }
 
 /**
+ * Получить объект localStorage без вызова ExperimentalWarning в Node.js.
+ *
+ * @returns {*}
+ */
+function getLocalStorage() {
+  const isNode =
+    typeof process !== 'undefined' &&
+    Boolean(process.versions && process.versions.node);
+  if (isNode && typeof window === 'undefined') {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    if (
+      desc &&
+      desc.value &&
+      typeof desc.value === 'object' &&
+      typeof desc.value.getItem === 'function'
+    ) {
+      return desc.value;
+    }
+    return undefined;
+  }
+  return typeof localStorage !== 'undefined' ? localStorage : undefined;
+}
+
+/**
  * Create debugger.
  *
  * @param {string} namespaceOrOptions
@@ -133,6 +157,7 @@ export function createDebugger(
   }
   // формирование состояния отладчика
   // для хранения текущих настроек
+  const lStorage = getLocalStorage();
   const withCustomState = isNonArrayObject(namespaceOrOptions);
   const state = withCustomState ? namespaceOrOptions : {};
   state.globalNsSegments = Array.isArray(state.globalNsSegments)
@@ -168,11 +193,9 @@ export function createDebugger(
     // так как модуль изоморфный (работает в браузере и на сервере),
     // для браузера предусмотрен ключ "debuggerNamespace" локального
     // хранилища, который используется как переменная DEBUGGER_NAMESPACE
-    if (
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem('debuggerNamespace')
-    ) {
-      state.globalNsSegments.push(localStorage.getItem('debuggerNamespace'));
+    const lsNamespace = lStorage && lStorage.getItem('debuggerNamespace');
+    if (lsNamespace) {
+      state.globalNsSegments.push(lsNamespace);
     }
     // если первый аргумент содержит значение,
     // то оно используется как пространство имен
@@ -199,11 +222,11 @@ export function createDebugger(
   // если локальное хранилище браузера содержит
   // значение по ключу "debug", то оно используется
   // как шаблон вывода
-  else if (
-    typeof localStorage !== 'undefined' &&
-    typeof localStorage.getItem('debug') === 'string'
-  ) {
-    state.pattern = localStorage.getItem('debug');
+  else if (lStorage) {
+    const debugPattern = lStorage.getItem('debug');
+    if (typeof debugPattern === 'string') {
+      state.pattern = debugPattern;
+    }
   }
   // формирование функции для проверки
   // активности текущего отладчика
